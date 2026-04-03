@@ -16,10 +16,31 @@ module.exports = {
       const command = interaction.client.commands.get(interaction.commandName);
       if (!command) return;
 
+      // ── Audit log: every command invocation ──────────────────────────────
+      const channelMention = interaction.channel
+        ? `<#${interaction.channelId}>`
+        : `\`${interaction.channelId}\``;
+      await log(
+        `📋 Command Used: /${interaction.commandName}`,
+        `**User:** <@${interaction.user.id}> (\`${interaction.user.username}\`)\n` +
+        `**Channel:** ${channelMention}\n` +
+        `**Guild:** \`${interaction.guild?.name ?? 'DM'}\``,
+        0x5865f2,
+      );
+
       try {
         await command.execute(interaction);
       } catch (err) {
         console.error(`[Command: ${interaction.commandName}]`, err);
+
+        // ── Error log ─────────────────────────────────────────────────────
+        await log(
+          `❌ Command Error: /${interaction.commandName}`,
+          `**User:** <@${interaction.user.id}> (\`${interaction.user.username}\`)\n` +
+          `**Error:** \`${err.message?.slice(0, 500) ?? 'Unknown error'}\``,
+          0xed4245,
+        );
+
         const payload = {
           content: 'An unexpected error occurred. Please try again later.',
           flags: MessageFlags.Ephemeral,
@@ -127,6 +148,13 @@ module.exports = {
         );
       } catch (err) {
         console.error(`[Button: power_${signal}]`, err.response?.data ?? err.message);
+        await log(
+          `❌ Power Action Failed: ${signal}`,
+          `**User:** <@${discordId}> (\`${interaction.user.username}\`)\n` +
+          `**UUID:** \`${uuid}\`\n` +
+          `**Error:** \`${(err.response?.data?.errors?.[0]?.detail ?? err.message)?.slice(0, 300)}\``,
+          0xed4245,
+        );
         return interaction.editReply({ content: `Failed to ${signal} the server. Please try again later.`, components: [] });
       }
     }

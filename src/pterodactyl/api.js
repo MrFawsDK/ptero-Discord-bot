@@ -137,6 +137,21 @@ async function suspendServer(serverId) {
   await buildClient().post(`/servers/${serverId}/suspend`);
 }
 
+/** Unsuspend a server by its numeric Pterodactyl ID. */
+async function unsuspendServer(serverId) {
+  await buildClient().post(`/servers/${serverId}/unsuspend`);
+}
+
+/**
+ * Get live resource stats for a server via the Client API.
+ * Returns `attributes.current_state`: 'running' | 'starting' | 'stopping' | 'stopped' | 'offline'
+ * Also returns `attributes.is_suspended`.
+ */
+async function getServerResources(serverUuid) {
+  const res = await buildClientApi().get(`/servers/${serverUuid}/resources`);
+  return res.data.attributes;
+}
+
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 /**
@@ -166,4 +181,4 @@ function generatePassword() {
   return crypto.randomBytes(24).toString('base64url');
 }
 
-module.exports = { getUserByExternalId, createUser, getServer, createServer, suspendServer, getFreeAllocation, powerAction };
+module.exports = { getUserByExternalId, createUser, getServer, createServer, suspendServer, unsuspendServer, getServerResources, getFreeAllocation, powerAction };

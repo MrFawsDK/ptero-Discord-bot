@@ -3,6 +3,18 @@
 const { SlashCommandBuilder, EmbedBuilder, MessageFlags } = require('discord.js');
 const db    = require('../../database/db');
 const ptero = require('../../pterodactyl/api');
+const { log } = require('../../utils/logger');
+
+/** Map suspension + live power state to a display string. */
+function buildStatusText(suspended, currentState) {
+  if (suspended) return '🔴 Suspended';
+  switch (currentState) {
+    case 'running':  return '🟢 Online';
+    case 'starting': return '🟡 Starting';
+    case 'stopping': return '🟡 Stopping';
+    default:         return '🔴 Offline';
+  }
+}
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -27,7 +39,11 @@ module.exports = {
 
     try {
       const results = await Promise.all(
-        serverRecords.map(r => ptero.getServer(r.ptero_server_id)),
+        serverRecords.map(async r => {
+          const server    = await ptero.getServer(r.ptero_server_id);
+          const resources = await ptero.getServerResources(server.uuid).catch(() => null);
+          return { server, resources };
+        }),
       );
 
       const embed = new EmbedBuilder()
@@ -35,14 +51,21 @@ module.exports = {
         .setColor(0x5865f2)
         .setTimestamp();
 
-      for (const server of results) {
-        const suspended  = server.suspended;
-        const statusText = suspended ? '🔴 Suspended' : '🟢 Active';
+      for (const { server, resources } of results) {
+        const statusText = buildStatusText(server.suspended, resources?.current_state);
         embed.addFields({
           name:  server.name,
           value: `Status: ${statusText}  •  RAM: ${server.limits.memory} MB  •  CPU: ${server.limits.cpu}%  •  Disk: ${server.limits.disk} MB\nUUID: \`${server.uuid}\``,
         });
       }
+
+      const serverNames = results.map(({ server }) => `\`${server.name}\``).join(', ');
+      await log(
+        '🔍 Status Checked',
+        `**User:** <@${discordId}> (\`${interaction.user.username}\`)\n` +
+        `**Servers:** ${serverNames}`,
+        0x5865f2,
+      );
 
       return interaction.editReply({ embeds: [embed] });
     } catch (err) {

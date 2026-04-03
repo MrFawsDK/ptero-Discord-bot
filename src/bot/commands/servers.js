@@ -12,6 +12,18 @@ const {
 } = require('discord.js');
 const db    = require('../../database/db');
 const ptero = require('../../pterodactyl/api');
+const { log } = require('../../utils/logger');
+
+/** Map suspension + live power state to a display string. */
+function buildStatusText(suspended, currentState) {
+  if (suspended) return '🔴 Suspended';
+  switch (currentState) {
+    case 'running':  return '🟢 Online';
+    case 'starting': return '🟡 Starting';
+    case 'stopping': return '🟡 Stopping';
+    default:         return '🔴 Offline';
+  }
+}
 
 // ── Shared payload builders ────────────────────────────────────────────────
 
@@ -25,22 +37,26 @@ async function buildListPayload(discordId) {
   const records = db.getServers(discordId);
   if (!records.length) return null;
 
-  const servers = await Promise.all(
-    records.map(r => ptero.getServer(r.ptero_server_id)),
+  const serverData = await Promise.all(
+    records.map(async r => {
+      const server    = await ptero.getServer(r.ptero_server_id);
+      const resources = await ptero.getServerResources(server.uuid).catch(() => null);
+      return { server, resources };
+    }),
   );
 
   const embed = new EmbedBuilder()
     .setTitle('Your Servers')
     .setDescription(
-      servers.length === 1
+      serverData.length === 1
         ? 'Click **⚙ Manage** to control your server.'
         : 'Pick a server from the menu, then click **⚙ Manage** to control it.',
     )
     .setColor(0x5865f2)
     .setTimestamp();
 
-  for (const server of servers) {
-    const status = server.suspended ? '🔴 Suspended' : '🟢 Active';
+  for (const { server, resources } of serverData) {
+    const status = buildStatusText(server.suspended, resources?.current_state);
     embed.addFields({
       name:  server.name,
       value: `Status: ${status}  •  RAM: ${server.limits.memory} MB  •  CPU: ${server.limits.cpu}%  •  Disk: ${server.limits.disk} MB\nUUID: \`${server.uuid}\``,
@@ -49,12 +65,12 @@ async function buildListPayload(discordId) {
 
   const components = [];
 
-  if (servers.length === 1) {
+  if (serverData.length === 1) {
     // Single server — one Manage button, no menu needed
     components.push(
       new ActionRowBuilder().addComponents(
         new ButtonBuilder()
-          .setCustomId(`manage_${servers[0].uuid}`)
+          .setCustomId(`manage_${serverData[0].server.uuid}`)
           .setLabel('⚙ Manage')
           .setStyle(ButtonStyle.Secondary),
       ),
@@ -65,11 +81,11 @@ async function buildListPayload(discordId) {
       .setCustomId('select_server')
       .setPlaceholder('Choose a server to manage…')
       .addOptions(
-        servers.slice(0, 25).map(s =>
+        serverData.slice(0, 25).map(({ server, resources }) =>
           new StringSelectMenuOptionBuilder()
-            .setLabel(s.name)
-            .setValue(s.uuid)
-            .setDescription(s.suspended ? 'Suspended' : 'Active'),
+            .setLabel(server.name)
+            .setValue(server.uuid)
+            .setDescription(buildStatusText(server.suspended, resources?.current_state)),
         ),
       );
     components.push(new ActionRowBuilder().addComponents(menu));
@@ -84,8 +100,13 @@ async function buildManagePayload(discordId, uuid) {
   if (!record || record.discord_id !== discordId) return null;
 
   const server    = await ptero.getServer(record.ptero_server_id);
+  const resources = await ptero.getServerResources(server.uuid).catch(() => null);
   const suspended = server.suspended;
-  const status    = suspended ? '🔴 Suspended' : '🟢 Active';
+  const state     = resources?.current_state ?? 'stopped';
+  const status    = buildStatusText(suspended, state);
+
+  const isRunning  = !suspended && (state === 'running' || state === 'starting');
+  const isStopped  = suspended || state === 'stopped' || state === 'offline';
 
   const embed = new EmbedBuilder()
     .setTitle(`Managing: ${server.name}`)
@@ -96,7 +117,7 @@ async function buildManagePayload(discordId, uuid) {
       { name: 'Disk',   value: `${server.limits.disk} MB`,    inline: true },
       { name: 'UUID',   value: `\`${server.uuid}\``,          inline: false },
     )
-    .setColor(suspended ? 0xed4245 : 0x5865f2)
+    .setColor(suspended ? 0xed4245 : isRunning ? 0x57f287 : 0x5865f2)
     .setTimestamp();
 
   const row = new ActionRowBuilder().addComponents(
@@ -104,17 +125,17 @@ async function buildManagePayload(discordId, uuid) {
       .setCustomId(`power_start_${uuid}`)
       .setLabel('▶ Start')
       .setStyle(ButtonStyle.Success)
-      .setDisabled(suspended),
+      .setDisabled(isRunning || suspended),
     new ButtonBuilder()
       .setCustomId(`power_stop_${uuid}`)
       .setLabel('⏹ Stop')
       .setStyle(ButtonStyle.Danger)
-      .setDisabled(suspended),
+      .setDisabled(isStopped),
     new ButtonBuilder()
       .setCustomId(`power_restart_${uuid}`)
       .setLabel('🔄 Restart')
       .setStyle(ButtonStyle.Primary)
-      .setDisabled(suspended),
+      .setDisabled(isStopped),
     new ButtonBuilder()
       .setCustomId('back_servers')
       .setLabel('← Back')
@@ -151,6 +172,13 @@ module.exports = {
 
     try {
       const payload = await buildListPayload(discordId);
+      const serverCount = db.getServers(discordId).length;
+      await log(
+        '📋 Servers Viewed',
+        `**User:** <@${discordId}> (\`${interaction.user.username}\`)\n` +
+        `**Servers:** \`${serverCount}\` server(s) listed.`,
+        0x5865f2,
+      );
       return interaction.editReply(payload);
     } catch (err) {
       console.error('[/servers]', err.response?.data ?? err.message);
