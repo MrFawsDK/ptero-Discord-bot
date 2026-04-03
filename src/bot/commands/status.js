@@ -18,32 +18,31 @@ module.exports = {
       return interaction.editReply({ content: 'You need to register first. Use `/register`.' });
     }
 
-    const serverRecord = db.getServer(discordId);
-    if (!serverRecord) {
+    const serverRecords = db.getServers(discordId);
+    if (!serverRecords.length) {
       return interaction.editReply({
         content: 'You do not have a server yet. Use `/create` to deploy one.',
       });
     }
 
     try {
-      const server = await ptero.getServer(serverRecord.ptero_server_id);
-
-      const suspended  = server.suspended;
-      const statusText = suspended ? '🔴 Suspended' : '🟢 Active';
-      const color      = suspended ? 0xed4245 : 0x57f287;
+      const results = await Promise.all(
+        serverRecords.map(r => ptero.getServer(r.ptero_server_id)),
+      );
 
       const embed = new EmbedBuilder()
         .setTitle('Server Status')
-        .addFields(
-          { name: 'Name',   value: `\`${server.name}\``,           inline: true  },
-          { name: 'Status', value: statusText,                       inline: true  },
-          { name: 'RAM',    value: `${server.limits.memory} MB`,    inline: true  },
-          { name: 'CPU',    value: `${server.limits.cpu} %`,        inline: true  },
-          { name: 'Disk',   value: `${server.limits.disk} MB`,      inline: true  },
-          { name: 'UUID',   value: `\`${server.uuid}\``,            inline: false },
-        )
-        .setColor(color)
+        .setColor(0x5865f2)
         .setTimestamp();
+
+      for (const server of results) {
+        const suspended  = server.suspended;
+        const statusText = suspended ? '🔴 Suspended' : '🟢 Active';
+        embed.addFields({
+          name:  server.name,
+          value: `Status: ${statusText}  •  RAM: ${server.limits.memory} MB  •  CPU: ${server.limits.cpu}%  •  Disk: ${server.limits.disk} MB\nUUID: \`${server.uuid}\``,
+        });
+      }
 
       return interaction.editReply({ embeds: [embed] });
     } catch (err) {

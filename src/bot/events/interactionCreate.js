@@ -34,45 +34,100 @@ module.exports = {
     }
 
     // ── Button interactions ──────────────────────────────────────────────────
-    if (interaction.isButton()) {
-      const [prefix, signal, ...uuidParts] = interaction.customId.split('_');
+    if (!interaction.isButton() && !interaction.isStringSelectMenu()) return;
 
-      if (prefix !== 'power') return; // not ours
+    const discordId = interaction.user.id;
+    const customId  = interaction.customId;
 
-      const uuid       = uuidParts.join('_');
-      const discordId  = interaction.user.id;
+    // ── Select server from menu ──────────────────────────────────────────────
+    if (interaction.isStringSelectMenu() && customId === 'select_server') {
+      const uuid = interaction.values[0];
 
-      // Verify the server belongs to the user pressing the button
-      const serverRecord = db.getServer(discordId);
-      if (!serverRecord || serverRecord.ptero_server_uuid !== uuid) {
-        return interaction.reply({
-          content: 'You do not own this server.',
-          flags: MessageFlags.Ephemeral,
-        });
+      const record = db.getServerByUuid(uuid);
+      if (!record || record.discord_id !== discordId) {
+        return interaction.reply({ content: 'You do not own this server.', flags: MessageFlags.Ephemeral });
       }
+
+      await interaction.deferUpdate();
+      try {
+        const { buildManagePayload } = require('../commands/servers');
+        const payload = await buildManagePayload(discordId, uuid);
+        return interaction.editReply(payload);
+      } catch (err) {
+        console.error('[Select: select_server]', err.response?.data ?? err.message);
+        return interaction.editReply({ content: 'Could not load server controls. Please try again.', components: [] });
+      }
+    }
+
+    if (!interaction.isButton()) return;
+
+    // ── ⚙ Manage <uuid> ─────────────────────────────────────────────────────
+    if (customId.startsWith('manage_')) {
+      const uuid   = customId.slice('manage_'.length);
+      const record = db.getServerByUuid(uuid);
+      if (!record || record.discord_id !== discordId) {
+        return interaction.reply({ content: 'You do not own this server.', flags: MessageFlags.Ephemeral });
+      }
+
+      await interaction.deferUpdate();
+      try {
+        const { buildManagePayload } = require('../commands/servers');
+        const payload = await buildManagePayload(discordId, uuid);
+        return interaction.editReply(payload);
+      } catch (err) {
+        console.error('[Button: manage]', err.response?.data ?? err.message);
+        return interaction.editReply({ content: 'Could not load server controls. Please try again.', components: [] });
+      }
+    }
+
+    // ── ← Back to list ──────────────────────────────────────────────────────
+    if (customId === 'back_servers') {
+      await interaction.deferUpdate();
+      try {
+        const { buildListPayload } = require('../commands/servers');
+        const payload = await buildListPayload(discordId);
+        if (!payload) return interaction.editReply({ content: 'You no longer have a server.', components: [] });
+        return interaction.editReply(payload);
+      } catch (err) {
+        console.error('[Button: back_servers]', err.response?.data ?? err.message);
+        return interaction.editReply({ content: 'Could not reload server list. Please try again.', components: [] });
+      }
+    }
+
+    // ── Power actions ────────────────────────────────────────────────────────
+    if (customId.startsWith('power_')) {
+      const rest   = customId.slice('power_'.length);
+      const sep    = rest.indexOf('_');
+      const signal = rest.slice(0, sep);
+      const uuid   = rest.slice(sep + 1);
 
       if (!['start', 'stop', 'restart'].includes(signal)) return;
 
-      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      const record = db.getServerByUuid(uuid);
+      if (!record || record.discord_id !== discordId) {
+        return interaction.reply({ content: 'You do not own this server.', flags: MessageFlags.Ephemeral });
+      }
 
+      await interaction.deferUpdate();
       try {
         await ptero.powerAction(uuid, signal);
 
         const label = SIGNAL_LABEL[signal];
-
         await log(
           `Server ${label}`,
-          `**User:** <@${discordId}> (\`${interaction.user.username}\`)\n` +
-          `**UUID:** \`${uuid}\``,
+          `**User:** <@${discordId}> (\`${interaction.user.username}\`)\n**UUID:** \`${uuid}\``,
           signal === 'stop' ? 0xed4245 : signal === 'start' ? 0x57f287 : 0x5865f2,
         );
 
-        return interaction.editReply({ content: `✅ Server **${label}** successfully.` });
+        // Refresh the manage view with updated button states
+        const { buildManagePayload } = require('../commands/servers');
+        const payload = await buildManagePayload(discordId, uuid);
+        return interaction.editReply(
+          payload ?? { content: `✅ Server **${label}** successfully.`, components: [] },
+        );
       } catch (err) {
         console.error(`[Button: power_${signal}]`, err.response?.data ?? err.message);
-        return interaction.editReply({
-          content: `Failed to ${signal} the server. Please try again later.`,
-        });
+        return interaction.editReply({ content: `Failed to ${signal} the server. Please try again later.`, components: [] });
       }
     }
   },

@@ -37,31 +37,44 @@ module.exports = {
       return interaction.editReply({ content: `<@${discordId}> has no registered account.` });
     }
 
-    const serverRecord = db.getServer(discordId);
-    if (!serverRecord) {
+    const serverRecords = db.getServers(discordId);
+    if (!serverRecords.length) {
       return interaction.editReply({ content: `<@${discordId}> does not have a server.` });
     }
 
     try {
-      const server = await ptero.getServer(serverRecord.ptero_server_id);
+      // Suspend all servers belonging to the target user
+      const suspended = [];
+      const alreadySuspended = [];
 
-      if (server.suspended) {
-        return interaction.editReply({ content: `<@${discordId}>'s server is already suspended.` });
+      for (const record of serverRecords) {
+        const server = await ptero.getServer(record.ptero_server_id);
+        if (server.suspended) {
+          alreadySuspended.push(server.name);
+          continue;
+        }
+        await ptero.suspendServer(record.ptero_server_id);
+        suspended.push(server.name);
       }
 
-      await ptero.suspendServer(serverRecord.ptero_server_id);
+      if (!suspended.length) {
+        return interaction.editReply({ content: `All of <@${discordId}>'s servers are already suspended.` });
+      }
 
       await log(
-        'Server Suspended (Admin)',
+        'Server(s) Suspended (Admin)',
         `**Admin:** <@${interaction.user.id}> (\`${interaction.user.username}\`)\n` +
         `**Target:** <@${discordId}> (\`${target.username}\`)\n` +
-        `**Server:** \`${server.name}\` (ID \`${serverRecord.ptero_server_id}\`)`,
+        `**Suspended:** ${suspended.map(n => `\`${n}\``).join(', ')}`,
         0xfee75c,
       );
 
       const embed = new EmbedBuilder()
-        .setTitle('Server Suspended')
-        .setDescription(`**${server.name}** (owned by <@${discordId}>) has been suspended.`)
+        .setTitle('Server(s) Suspended')
+        .setDescription(
+          `Suspended for <@${discordId}>: ${suspended.map(n => `**${n}**`).join(', ')}` +
+          (alreadySuspended.length ? `\nAlready suspended: ${alreadySuspended.map(n => `**${n}**`).join(', ')}` : ''),
+        )
         .setColor(0xfee75c)
         .setTimestamp();
 

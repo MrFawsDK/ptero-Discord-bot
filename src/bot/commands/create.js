@@ -22,9 +22,9 @@ module.exports = {
       });
     }
 
-    if (db.getServer(discordId)) {
+    if (db.getServers(discordId).length > 0) {
       return interaction.editReply({
-        content: 'You already have a server. Use `/status` to check it.',
+        content: 'You already have a server. Use `/servers` to manage it.',
       });
     }
 
