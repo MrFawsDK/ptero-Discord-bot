@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 
 const { Client, GatewayIntentBits, Collection } = require('discord.js');
 const fs   = require('fs');
@@ -10,18 +10,18 @@ const client = new Client({
 
 client.commands = new Collection();
 
-// ── Load commands ──────────────────────────────────────────────────────────
+
 const commandsDir = path.join(__dirname, 'commands');
 for (const file of fs.readdirSync(commandsDir).filter(f => f.endsWith('.js'))) {
   const command = require(path.join(commandsDir, file));
   if (command.data && command.execute) {
     client.commands.set(command.data.name, command);
   } else {
-    console.warn(`[Client] Skipping ${file} — missing data or execute export.`);
+    console.warn(`[Client] Skipping ${file} â€” missing data or execute export.`);
   }
 }
 
-// ── Load events ────────────────────────────────────────────────────────────
+// â”€â”€ Load events â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const eventsDir = path.join(__dirname, 'events');
 for (const file of fs.readdirSync(eventsDir).filter(f => f.endsWith('.js'))) {
   const event = require(path.join(eventsDir, file));

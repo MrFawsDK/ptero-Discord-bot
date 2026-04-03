@@ -2,17 +2,8 @@
 
 const { EmbedBuilder } = require('discord.js');
 
-/**
- * Send a formatted embed to the configured log channel.
- * Uses a lazy require of the bot client to avoid circular-dependency issues.
- *
- * @param {string} title
- * @param {string} description
- * @param {number} [color=0x5865F2]  Discord embed colour (hex integer)
- */
 async function log(title, description, color = 0x5865f2) {
   try {
-    // Lazy require — by call-time the client module is fully initialised
     const { client } = require('../bot/client');
 
     if (!client.isReady()) return;

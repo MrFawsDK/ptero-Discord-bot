@@ -11,12 +11,9 @@ module.exports = {
   name: 'interactionCreate',
 
   async execute(interaction) {
-    // ── Slash commands ───────────────────────────────────────────────────────
     if (interaction.isChatInputCommand()) {
       const command = interaction.client.commands.get(interaction.commandName);
       if (!command) return;
-
-      // ── Audit log: every command invocation ──────────────────────────────
       const channelMention = interaction.channel
         ? `<#${interaction.channelId}>`
         : `\`${interaction.channelId}\``;
@@ -32,8 +29,6 @@ module.exports = {
         await command.execute(interaction);
       } catch (err) {
         console.error(`[Command: ${interaction.commandName}]`, err);
-
-        // ── Error log ─────────────────────────────────────────────────────
         await log(
           `❌ Command Error: /${interaction.commandName}`,
           `**User:** <@${interaction.user.id}> (\`${interaction.user.username}\`)\n` +
@@ -53,14 +48,10 @@ module.exports = {
       }
       return;
     }
-
-    // ── Button interactions ──────────────────────────────────────────────────
     if (!interaction.isButton() && !interaction.isStringSelectMenu()) return;
 
     const discordId = interaction.user.id;
     const customId  = interaction.customId;
-
-    // ── Select server from menu ──────────────────────────────────────────────
     if (interaction.isStringSelectMenu() && customId === 'select_server') {
       const uuid = interaction.values[0];
 
@@ -81,8 +72,6 @@ module.exports = {
     }
 
     if (!interaction.isButton()) return;
-
-    // ── ⚙ Manage <uuid> ─────────────────────────────────────────────────────
     if (customId.startsWith('manage_')) {
       const uuid   = customId.slice('manage_'.length);
       const record = db.getServerByUuid(uuid);
@@ -100,8 +89,6 @@ module.exports = {
         return interaction.editReply({ content: 'Could not load server controls. Please try again.', components: [] });
       }
     }
-
-    // ── ← Back to list ──────────────────────────────────────────────────────
     if (customId === 'back_servers') {
       await interaction.deferUpdate();
       try {
@@ -114,8 +101,6 @@ module.exports = {
         return interaction.editReply({ content: 'Could not reload server list. Please try again.', components: [] });
       }
     }
-
-    // ── Power actions ────────────────────────────────────────────────────────
     if (customId.startsWith('power_')) {
       const rest   = customId.slice('power_'.length);
       const sep    = rest.indexOf('_');
@@ -140,7 +125,6 @@ module.exports = {
           signal === 'stop' ? 0xed4245 : signal === 'start' ? 0x57f287 : 0x5865f2,
         );
 
-        // Refresh the manage view with updated button states
         const { buildManagePayload } = require('../commands/servers');
         const payload = await buildManagePayload(discordId, uuid);
         return interaction.editReply(

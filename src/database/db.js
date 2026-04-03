@@ -9,7 +9,6 @@ if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
 
 const db = new Database(path.join(dataDir, 'bot.db'));
 
-// Enable WAL mode for better concurrent read performance
 db.pragma('journal_mode = WAL');
 
 db.exec(`
@@ -30,8 +29,6 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_servers_discord ON servers (discord_id);
 `);
 
-// ── Migrate legacy schema (discord_id PRIMARY KEY → id AUTOINCREMENT) ────
-// Runs once; after migration the old table is gone.
 (function migrateServersTable() {
   const cols = db.prepare("PRAGMA table_info(servers)").all().map(c => c.name);
   if (cols.includes('id')) return; // already migrated
@@ -66,7 +63,6 @@ const stmts = {
 };
 
 module.exports = {
-  /** @returns {{ discord_id: string, ptero_user_id: number, registered_at: number } | undefined} */
   getUser(discordId) {
     return stmts.getUser.get(discordId);
   },
@@ -75,12 +71,10 @@ module.exports = {
     stmts.insertUser.run(discordId, pteroUserId);
   },
 
-  /** @returns {Array<{ id: number, discord_id: string, ptero_server_id: number, ptero_server_uuid: string, created_at: number }>} */
   getServers(discordId) {
     return stmts.getServers.all(discordId);
   },
 
-  /** @returns {{ id: number, discord_id: string, ptero_server_id: number, ptero_server_uuid: string, created_at: number } | undefined} */
   getServerByUuid(uuid) {
     return stmts.getServerByUuid.get(uuid);
   },
