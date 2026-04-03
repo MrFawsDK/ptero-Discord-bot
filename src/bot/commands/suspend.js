@@ -20,8 +20,6 @@ module.exports = {
 
   async execute(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
-    // Double-check role even if the Discord permission check already gates it
     const adminRoleId = process.env.ADMIN_ROLE_ID;
     if (adminRoleId) {
       const hasRole = interaction.member?.roles?.cache?.has(adminRoleId);
@@ -43,7 +41,6 @@ module.exports = {
     }
 
     try {
-      // Suspend all servers belonging to the target user
       const suspended = [];
       const alreadySuspended = [];
 

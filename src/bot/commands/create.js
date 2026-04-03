@@ -29,7 +29,6 @@ module.exports = {
     }
 
     try {
-      // Sanitise the Discord username to a safe server name
       const safeName = interaction.user.username
         .toLowerCase()
         .replace(/[^a-z0-9-]/g, '-')

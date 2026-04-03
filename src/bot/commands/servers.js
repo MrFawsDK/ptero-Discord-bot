@@ -14,7 +14,6 @@ const db    = require('../../database/db');
 const ptero = require('../../pterodactyl/api');
 const { log } = require('../../utils/logger');
 
-/** Map suspension + live power state to a display string. */
 function buildStatusText(suspended, currentState) {
   if (suspended) return '🔴 Suspended';
   switch (currentState) {
@@ -25,14 +24,6 @@ function buildStatusText(suspended, currentState) {
   }
 }
 
-// ── Shared payload builders ────────────────────────────────────────────────
-
-/**
- * Build the server list embed.
- * - 1 server  → Manage button directly.
- * - 2+ servers → StringSelectMenu to pick one, then Manage button appears.
- * Returns null if user has no servers.
- */
 async function buildListPayload(discordId) {
   const records = db.getServers(discordId);
   if (!records.length) return null;
@@ -66,7 +57,6 @@ async function buildListPayload(discordId) {
   const components = [];
 
   if (serverData.length === 1) {
-    // Single server — one Manage button, no menu needed
     components.push(
       new ActionRowBuilder().addComponents(
         new ButtonBuilder()
@@ -76,7 +66,6 @@ async function buildListPayload(discordId) {
       ),
     );
   } else {
-    // Multiple servers — select menu (up to 25 options)
     const menu = new StringSelectMenuBuilder()
       .setCustomId('select_server')
       .setPlaceholder('Choose a server to manage…')
@@ -94,7 +83,6 @@ async function buildListPayload(discordId) {
   return { embeds: [embed], components };
 }
 
-/** Build the manage view for a specific server UUID. Returns null if user doesn't own it. */
 async function buildManagePayload(discordId, uuid) {
   const record = db.getServerByUuid(uuid);
   if (!record || record.discord_id !== discordId) return null;
@@ -144,8 +132,6 @@ async function buildManagePayload(discordId, uuid) {
 
   return { embeds: [embed], components: [row] };
 }
-
-// ── Slash command ──────────────────────────────────────────────────────────
 
 module.exports = {
   buildListPayload,

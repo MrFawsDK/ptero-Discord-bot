@@ -20,15 +20,13 @@ module.exports = {
     }
 
     try {
-      // Re-use an existing Pterodactyl account if one was created out-of-band
       let pteroUser;
-      let plainPassword = null; // only set when we create a brand-new account
+      let plainPassword = null;
 
       try {
         pteroUser = await ptero.getUserByExternalId(discordId);
       } catch (err) {
         if (err.response?.status === 404) {
-          // No existing account — create one
           const created = await ptero.createUser({
             email:      `${discordId}@discord.local`,
             username:   `discord_${discordId}`,
@@ -37,7 +35,7 @@ module.exports = {
             externalId: discordId,
           });
           plainPassword = created.password;
-          pteroUser     = created; // attributes + password — password is ignored by db
+          pteroUser     = created;
         } else {
           throw err;
         }
@@ -51,8 +49,6 @@ module.exports = {
         `**Pterodactyl ID:** \`${pteroUser.id}\``,
         0x57f287,
       );
-
-      // ── Send credentials via DM ──────────────────────────────────────────
       if (plainPassword) {
         const dmEmbed = new EmbedBuilder()
           .setTitle('Your Pterodactyl Credentials')
@@ -70,11 +66,8 @@ module.exports = {
         try {
           await interaction.user.send({ embeds: [dmEmbed] });
         } catch {
-          // DMs may be disabled — fall through and show creds in the ephemeral reply instead
         }
       }
-
-      // ── Ephemeral reply ──────────────────────────────────────────────────
       const replyFields = [];
       if (plainPassword) {
         replyFields.push(

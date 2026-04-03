@@ -5,7 +5,6 @@ const db    = require('../../database/db');
 const ptero = require('../../pterodactyl/api');
 const { log } = require('../../utils/logger');
 
-/** Map suspension + live power state to a display string. */
 function buildStatusText(suspended, currentState) {
   if (suspended) return '🔴 Suspended';
   switch (currentState) {
