@@ -1,0 +1,12 @@
+# Dependencies
+node_modules/
+
+# Environment — never commit real credentials
+.env
+
+# Persistent SQLite database
+data/
+
+# Logs
+*.log
+npm-debug.log*

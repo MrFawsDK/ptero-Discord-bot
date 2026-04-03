@@ -1,0 +1,20 @@
+{
+  "name": "ptero-discord-bot",
+  "version": "1.0.0",
+  "description": "Discord bot with Pterodactyl panel integration — 1 free Node.js server per user",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "deploy:commands": "node deploy-commands.js"
+  },
+  "dependencies": {
+    "axios": "^1.7.2",
+    "better-sqlite3": "^9.6.0",
+    "discord.js": "^14.15.3",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2"
+  }
+}
