@@ -22,7 +22,7 @@ A Discord bot that lets users create and manage free Node.js servers on a Pterod
 
 1. **Clone and install**
    ```
-   git clone <repo>
+   git clone https://github.com/MrFawsDK/ptero-Discord-bot.git
    cd ptero-discord-bot
    npm install
    ```
@@ -64,3 +64,12 @@ A Discord bot that lets users create and manage free Node.js servers on a Pterod
 - The Application API key needs full read/write permissions.
 - The Client API key must belong to an admin account (used for power actions and resource stats).
 - Make sure the node has enough free allocations — one is consumed per `/create`.
+
+
+## Support
+
+This is not an official Discord bot.
+
+All support and questions are handled through the FawsDevelopment Discord:
+
+https://discord.gg/sWHGnWpa2k
