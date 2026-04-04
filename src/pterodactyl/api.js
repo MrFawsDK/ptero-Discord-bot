@@ -2,6 +2,7 @@
 
 const axios  = require('axios');
 const crypto = require('crypto');
+const { parseEggEnvironment } = require('../config');
 
 function buildClient() {
   return axios.create({
@@ -88,6 +89,10 @@ async function createServer({ name, userId }) {
   return res.data.attributes;
 }
 
+async function deleteServer(serverId) {
+  await buildClient().delete(`/servers/${serverId}`);
+}
+
 function buildClientApi() {
   return axios.create({
     baseURL: `${process.env.PTERODACTYL_URL}/api/client`,
@@ -117,26 +122,8 @@ async function getServerResources(serverUuid) {
   return res.data.attributes;
 }
 
-function parseEggEnvironment() {
-  const raw = process.env.PTERO_EGG_ENVIRONMENT;
-  if (raw) {
-    try {
-      return JSON.parse(raw);
-    } catch {
-      console.warn('[Pterodactyl] PTERO_EGG_ENVIRONMENT is not valid JSON — using defaults.');
-    }
-  }
-  return {
-    JS_FILE:      'index.js',
-    AUTO_UPDATE:  '0',
-    GIT_ADDRESS:  '',
-    USERNAME:     '',
-    ACCESS_TOKEN: '',
-  };
-}
-
 function generatePassword() {
   return crypto.randomBytes(24).toString('base64url');
 }
 
-module.exports = { getUserByExternalId, createUser, getServer, createServer, suspendServer, unsuspendServer, getServerResources, getFreeAllocation, powerAction };
+module.exports = { getUserByExternalId, createUser, getServer, createServer, deleteServer, suspendServer, unsuspendServer, getServerResources, getFreeAllocation, powerAction };

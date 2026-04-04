@@ -1,36 +1,58 @@
 'use strict';
 
-const db    = require('../database/db');
-const ptero = require('../pterodactyl/api');
-const { log } = require('./logger');
+function getDb() {
+  return require('../database/db');
+}
+
+function getPtero() {
+  return require('../pterodactyl/api');
+}
+
+function getLog() {
+  return require('./logger').log;
+}
 
 const INACTIVE_DAYS   = 30;
 const INACTIVE_MS     = INACTIVE_DAYS * 24 * 60 * 60 * 1000;
 const CHECK_INTERVAL  = 6 * 60 * 60 * 1000;
+let checkInProgress = false;
 
-async function runInactivityCheck() {
-  const now     = Date.now();
+async function runInactivityCheck(deps = {}) {
+  const dbModule = deps.db ?? getDb();
+  const pteroModule = deps.ptero ?? getPtero();
+  const logFn = deps.log ?? getLog();
+  const now = deps.now ?? Date.now();
   const cutoff  = Math.floor((now - INACTIVE_MS) / 1000);
-  const records = db.getAllServers();
+  const records = dbModule.getAllServers();
 
   for (const record of records) {
     try {
-      const server = await ptero.getServer(record.ptero_server_id);
+      const server = await pteroModule.getServer(record.ptero_server_id);
       if (server.suspended) continue;
 
-      const resources = await ptero.getServerResources(server.uuid).catch(() => null);
-      const isRunning = resources?.current_state === 'running' || resources?.current_state === 'starting';
+      let resources;
+      try {
+        resources = await pteroModule.getServerResources(server.uuid);
+      } catch (err) {
+        console.warn(
+          `[InactivityChecker] Skipping server ${record.ptero_server_id}: could not read resources:`,
+          err.response?.data ?? err.message,
+        );
+        continue;
+      }
+
+      const isRunning = resources.current_state === 'running' || resources.current_state === 'starting';
 
       if (isRunning) {
-        db.touchServer(record.ptero_server_uuid);
+        dbModule.touchServer(record.ptero_server_uuid);
         continue;
       }
 
       const reference = record.last_active_at ?? record.created_at;
       if (reference > cutoff) continue;
 
-      await ptero.suspendServer(record.ptero_server_id);
-      await log(
+      await pteroModule.suspendServer(record.ptero_server_id);
+      await logFn(
         '🚫 Server Auto-Suspended (Inactivity)',
         `**User:** <@${record.discord_id}>\n` +
         `**Server:** \`${server.name}\`\n` +
@@ -44,8 +66,24 @@ async function runInactivityCheck() {
 }
 
 function startInactivityChecker() {
-  runInactivityCheck();
-  setInterval(runInactivityCheck, CHECK_INTERVAL);
+  const tick = async () => {
+    if (checkInProgress) {
+      console.warn('[InactivityChecker] Previous run is still in progress, skipping this interval.');
+      return;
+    }
+
+    checkInProgress = true;
+    try {
+      await runInactivityCheck();
+    } finally {
+      checkInProgress = false;
+    }
+  };
+
+  void tick();
+  setInterval(() => {
+    void tick();
+  }, CHECK_INTERVAL);
 }
 
-module.exports = { startInactivityChecker };
+module.exports = { startInactivityChecker, runInactivityCheck };
