@@ -117,6 +117,13 @@ async function getServerResources(serverUuid) {
   return res.data.attributes;
 }
 
+async function getUserServers(pteroUserId) {
+  const res = await buildClient().get(`/users/${pteroUserId}?include[]=servers`);
+  const servers = res.data.attributes.relationships?.servers?.data;
+  if (!servers) return [];
+  return servers.map(s => s.attributes);
+}
+
 function parseEggEnvironment() {
   const raw = process.env.PTERO_EGG_ENVIRONMENT;
   if (raw) {
@@ -139,4 +146,4 @@ function generatePassword() {
   return crypto.randomBytes(24).toString('base64url');
 }
 
-module.exports = { getUserByExternalId, createUser, getServer, createServer, suspendServer, unsuspendServer, getServerResources, getFreeAllocation, powerAction };
+module.exports = { getUserByExternalId, createUser, getServer, getUserServers, createServer, suspendServer, unsuspendServer, getServerResources, getFreeAllocation, powerAction };

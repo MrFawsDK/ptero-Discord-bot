@@ -56,15 +56,11 @@ module.exports = {
     if (interaction.isStringSelectMenu() && customId === 'select_server') {
       const uuid = interaction.values[0];
 
-      const record = db.getServerByUuid(uuid);
-      if (!record || record.discord_id !== discordId) {
-        return interaction.reply({ content: 'You do not own this server.', flags: MessageFlags.Ephemeral });
-      }
-
       await interaction.deferUpdate();
       try {
         const { buildManagePayload } = require('../commands/servers');
         const payload = await buildManagePayload(discordId, uuid);
+        if (!payload) return interaction.editReply({ content: 'You do not own this server.', components: [] });
         return interaction.editReply(payload);
       } catch (err) {
         console.error('[Select: select_server]', err.response?.data ?? err.message);
@@ -74,16 +70,13 @@ module.exports = {
 
     if (!interaction.isButton()) return;
     if (customId.startsWith('manage_')) {
-      const uuid   = customId.slice('manage_'.length);
-      const record = db.getServerByUuid(uuid);
-      if (!record || record.discord_id !== discordId) {
-        return interaction.reply({ content: 'You do not own this server.', flags: MessageFlags.Ephemeral });
-      }
+      const uuid = customId.slice('manage_'.length);
 
       await interaction.deferUpdate();
       try {
         const { buildManagePayload } = require('../commands/servers');
         const payload = await buildManagePayload(discordId, uuid);
+        if (!payload) return interaction.editReply({ content: 'You do not own this server.', components: [] });
         return interaction.editReply(payload);
       } catch (err) {
         console.error('[Button: manage]', err.response?.data ?? err.message);
@@ -110,8 +103,12 @@ module.exports = {
 
       if (!['start', 'stop', 'restart'].includes(signal)) return;
 
-      const record = db.getServerByUuid(uuid);
-      if (!record || record.discord_id !== discordId) {
+      const userRec = db.getUser(discordId);
+      if (!userRec) {
+        return interaction.reply({ content: 'You need to register first.', flags: MessageFlags.Ephemeral });
+      }
+      const ownedServers = await ptero.getUserServers(userRec.ptero_user_id).catch(() => []);
+      if (!ownedServers.some(s => s.uuid === uuid)) {
         return interaction.reply({ content: 'You do not own this server.', flags: MessageFlags.Ephemeral });
       }
 

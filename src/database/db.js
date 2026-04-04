@@ -62,7 +62,7 @@ const stmts = {
   getUser:            db.prepare('SELECT * FROM users   WHERE discord_id = ?'),
   insertUser:         db.prepare('INSERT INTO users   (discord_id, ptero_user_id) VALUES (?, ?)'),
   getServers:         db.prepare('SELECT * FROM servers WHERE discord_id = ? ORDER BY created_at ASC'),
-  getAllServers:       db.prepare('SELECT * FROM servers ORDER BY created_at ASC'),
+  getAllServers:      db.prepare('SELECT * FROM servers ORDER BY created_at ASC'),
   getServerByUuid:    db.prepare('SELECT * FROM servers WHERE ptero_server_uuid = ?'),
   insertServer:       db.prepare('INSERT INTO servers (discord_id, ptero_server_id, ptero_server_uuid) VALUES (?, ?, ?)'),
   touchServer:        db.prepare('UPDATE servers SET last_active_at = unixepoch() WHERE ptero_server_uuid = ?'),
