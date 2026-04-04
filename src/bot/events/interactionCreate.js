@@ -1,9 +1,10 @@
 'use strict';
 
 const { MessageFlags } = require('discord.js');
-const db    = require('../../database/db');
-const ptero = require('../../pterodactyl/api');
-const { log } = require('../../utils/logger');
+const db        = require('../../database/db');
+const ptero     = require('../../pterodactyl/api');
+const { log }   = require('../../utils/logger');
+const { checkRateLimit, resetUser } = require('../../utils/rateLimit');
 
 const SIGNAL_LABEL = { start: 'Started', stop: 'Stopped', restart: 'Restarted' };
 
@@ -116,7 +117,28 @@ module.exports = {
 
       await interaction.deferUpdate();
       try {
+        if (checkRateLimit(discordId)) {
+          await log(
+            '⚠️ Rate Limit Hit — Server Auto-Suspended',
+            `**User:** <@${discordId}> (\`${interaction.user.username}\`)\n` +
+            `**Reason:** Too many power actions in a short time.\n` +
+            `**UUID:** \`${uuid}\``,
+            0xed4245,
+          );
+          const servers = db.getServers(discordId);
+          for (const s of servers) {
+            const srv = await ptero.getServer(s.ptero_server_id).catch(() => null);
+            if (srv && !srv.suspended) await ptero.suspendServer(s.ptero_server_id).catch(() => null);
+          }
+          resetUser(discordId);
+          return interaction.editReply({ content: '🚫 You have been rate-limited and your server(s) have been suspended due to spam. Contact an admin.', components: [] });
+        }
+
         await ptero.powerAction(uuid, signal);
+
+        if (signal === 'start' || signal === 'restart') {
+          db.touchServer(uuid);
+        }
 
         const label = SIGNAL_LABEL[signal];
         await log(
