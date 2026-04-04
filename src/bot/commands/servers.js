@@ -25,52 +25,62 @@ function buildStatusText(suspended, currentState) {
 }
 
 async function buildListPayload(discordId) {
-  const records = db.getServers(discordId);
-  if (!records.length) return null;
+  const userRecord = db.getUser(discordId);
+  if (!userRecord) return null;
+
+  const pteroServers = await ptero.getUserServers(userRecord.ptero_user_id);
+  if (!pteroServers.length) return null;
+
+  const dbRecords  = db.getServers(discordId);
+  const manageable = new Set(dbRecords.map(r => r.ptero_server_uuid));
 
   const serverData = await Promise.all(
-    records.map(async r => {
-      const server    = await ptero.getServer(r.ptero_server_id);
+    pteroServers.map(async server => {
       const resources = await ptero.getServerResources(server.uuid).catch(() => null);
-      return { server, resources };
+      return { server, resources, canManage: manageable.has(server.uuid) };
     }),
   );
 
   const embed = new EmbedBuilder()
-    .setTitle('Your Servers')
+    .setTitle('🖥️ Your Servers')
     .setDescription(
       serverData.length === 1
         ? 'Click **⚙ Manage** to control your server.'
-        : 'Pick a server from the menu, then click **⚙ Manage** to control it.',
+        : 'Pick a server from the menu below, then click **⚙ Manage** to control it.',
     )
     .setColor(0x5865f2)
     .setTimestamp();
 
-  for (const { server, resources } of serverData) {
+  for (const { server, resources, canManage } of serverData) {
     const status = buildStatusText(server.suspended, resources?.current_state);
+    const manageNote = canManage ? '' : '  •  *view only*';
     embed.addFields({
       name:  server.name,
-      value: `Status: ${status}  •  RAM: ${server.limits.memory} MB  •  CPU: ${server.limits.cpu}%  •  Disk: ${server.limits.disk} MB\nUUID: \`${server.uuid}\``,
+      value:
+        `**Status:** ${status}${manageNote}\n` +
+        `**RAM:** ${server.limits.memory} MB  •  **CPU:** ${server.limits.cpu}%  •  **Disk:** ${server.limits.disk} MB\n` +
+        `**UUID:** \`${server.uuid}\``,
     });
   }
 
+  const manageableData = serverData.filter(d => d.canManage);
   const components = [];
 
-  if (serverData.length === 1) {
+  if (manageableData.length === 1 && serverData.length === 1) {
     components.push(
       new ActionRowBuilder().addComponents(
         new ButtonBuilder()
-          .setCustomId(`manage_${serverData[0].server.uuid}`)
+          .setCustomId(`manage_${manageableData[0].server.uuid}`)
           .setLabel('⚙ Manage')
           .setStyle(ButtonStyle.Secondary),
       ),
     );
-  } else {
+  } else if (manageableData.length > 0) {
     const menu = new StringSelectMenuBuilder()
       .setCustomId('select_server')
       .setPlaceholder('Choose a server to manage…')
       .addOptions(
-        serverData.slice(0, 25).map(({ server, resources }) =>
+        manageableData.slice(0, 25).map(({ server, resources }) =>
           new StringSelectMenuOptionBuilder()
             .setLabel(server.name)
             .setValue(server.uuid)
@@ -84,10 +94,13 @@ async function buildListPayload(discordId) {
 }
 
 async function buildManagePayload(discordId, uuid) {
-  const record = db.getServerByUuid(uuid);
-  if (!record || record.discord_id !== discordId) return null;
+  const userRecord = db.getUser(discordId);
+  if (!userRecord) return null;
 
-  const server    = await ptero.getServer(record.ptero_server_id);
+  const pteroServers = await ptero.getUserServers(userRecord.ptero_user_id);
+  const server = pteroServers.find(s => s.uuid === uuid);
+  if (!server) return null;
+
   const resources = await ptero.getServerResources(server.uuid).catch(() => null);
   const suspended = server.suspended;
   const state     = resources?.current_state ?? 'stopped';
@@ -150,15 +163,14 @@ module.exports = {
       return interaction.editReply({ content: 'You need to register first. Use `/register`.' });
     }
 
-    if (!db.getServers(discordId).length) {
-      return interaction.editReply({
-        content: 'You do not have a server yet. Use `/create` to deploy one.',
-      });
-    }
-
     try {
       const payload = await buildListPayload(discordId);
-      const serverCount = db.getServers(discordId).length;
+      if (!payload) {
+        return interaction.editReply({
+          content: 'You do not have any servers yet. Use `/create` to deploy one.',
+        });
+      }
+      const serverCount = payload.embeds[0].data.fields?.length ?? 0;
       await log(
         '📋 Servers Viewed',
         `**User:** <@${discordId}> (\`${interaction.user.username}\`)\n` +

@@ -122,8 +122,33 @@ async function getServerResources(serverUuid) {
   return res.data.attributes;
 }
 
+async function getUserServers(pteroUserId) {
+  const res = await buildClient().get(`/users/${pteroUserId}?include[]=servers`);
+  const servers = res.data.attributes.relationships?.servers?.data;
+  if (!servers) return [];
+  return servers.map(s => s.attributes);
+}
+
+function parseEggEnvironment() {
+  const raw = process.env.PTERO_EGG_ENVIRONMENT;
+  if (raw) {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      console.warn('[Pterodactyl] PTERO_EGG_ENVIRONMENT is not valid JSON — using defaults.');
+    }
+  }
+  return {
+    JS_FILE:      'index.js',
+    AUTO_UPDATE:  '0',
+    GIT_ADDRESS:  '',
+    USERNAME:     '',
+    ACCESS_TOKEN: '',
+  };
+}
+
 function generatePassword() {
   return crypto.randomBytes(24).toString('base64url');
 }
 
-module.exports = { getUserByExternalId, createUser, getServer, createServer, deleteServer, suspendServer, unsuspendServer, getServerResources, getFreeAllocation, powerAction };
+module.exports = { getUserByExternalId, createUser, getServer, getUserServers, createServer, suspendServer, unsuspendServer, getServerResources, getFreeAllocation, powerAction };
