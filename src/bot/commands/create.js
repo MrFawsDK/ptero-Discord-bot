@@ -1,9 +1,73 @@
 'use strict';
 
 const { SlashCommandBuilder, EmbedBuilder, MessageFlags } = require('discord.js');
-const db    = require('../../database/db');
-const ptero = require('../../pterodactyl/api');
-const { log } = require('../../utils/logger');
+
+function getDb() {
+  return require('../../database/db');
+}
+
+function getPtero() {
+  return require('../../pterodactyl/api');
+}
+
+function getLog() {
+  return require('../../utils/logger').log;
+}
+
+async function deployServerForUser({ discordId, username, user, dbModule = getDb(), pteroModule = getPtero(), logFn = getLog() }) {
+  const lockKey = `create:${discordId}`;
+
+  if (!dbModule.acquireLock(lockKey)) {
+    const err = new Error('A server deployment is already in progress for this account.');
+    err.code = 'LOCKED';
+    throw err;
+  }
+
+  try {
+    if (dbModule.getServers(discordId).length > 0) {
+      const err = new Error('You already have a server.');
+      err.code = 'SERVER_EXISTS';
+      throw err;
+    }
+
+    const safeName = username
+      .toLowerCase()
+      .replace(/[^a-z0-9-]/g, '-')
+      .replace(/-{2,}/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 28) || 'myserver';
+
+    const server = await pteroModule.createServer({
+      name:   `${safeName}-bot`,
+      userId: user.ptero_user_id,
+    });
+
+    try {
+      dbModule.createServer(discordId, server.id, server.uuid);
+    } catch (dbErr) {
+      try {
+        await pteroModule.deleteServer(server.id);
+      } catch (cleanupErr) {
+        console.error(
+          `[Create Cleanup] Failed to delete orphaned server ${server.id}:`,
+          cleanupErr.response?.data ?? cleanupErr.message,
+        );
+      }
+      throw dbErr;
+    }
+
+    await logFn(
+      'Server Created',
+      `**User:** <@${discordId}> (\`${username}\`)\n` +
+      `**Server:** \`${server.name}\` (ID \`${server.id}\`)`,
+      0x57f287,
+    );
+
+    return server;
+  } finally {
+    dbModule.releaseLock(lockKey);
+  }
+}
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -13,6 +77,7 @@ module.exports = {
   async execute(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
+    const db = getDb();
     const discordId = interaction.user.id;
     const user = db.getUser(discordId);
 
@@ -29,26 +94,11 @@ module.exports = {
     }
 
     try {
-      const safeName = interaction.user.username
-        .toLowerCase()
-        .replace(/[^a-z0-9-]/g, '-')
-        .replace(/-{2,}/g, '-')
-        .replace(/^-|-$/g, '')
-        .slice(0, 28) || 'myserver';
-
-      const server = await ptero.createServer({
-        name:   `${safeName}-bot`,
-        userId: user.ptero_user_id,
+      const server = await deployServerForUser({
+        discordId,
+        username: interaction.user.username,
+        user,
       });
-
-      db.createServer(discordId, server.id, server.uuid);
-
-      await log(
-        'Server Created',
-        `**User:** <@${discordId}> (\`${interaction.user.username}\`)\n` +
-        `**Server:** \`${server.name}\` (ID \`${server.id}\`)`,
-        0x57f287,
-      );
 
       const embed = new EmbedBuilder()
         .setTitle('Server Deployed')
@@ -65,6 +115,16 @@ module.exports = {
 
       return interaction.editReply({ embeds: [embed] });
     } catch (err) {
+      if (err.code === 'LOCKED') {
+        return interaction.editReply({
+          content: 'A server deployment is already in progress for your account. Please wait for it to finish.',
+        });
+      }
+      if (err.code === 'SERVER_EXISTS') {
+        return interaction.editReply({
+          content: 'You already have a server. Use `/servers` to manage it.',
+        });
+      }
       console.error('[/create]', err.response?.data ?? err.message);
       return interaction.editReply({
         content: 'Failed to create your server. Please try again later or contact an administrator.',
@@ -72,3 +132,5 @@ module.exports = {
     }
   },
 };
+
+module.exports.deployServerForUser = deployServerForUser;

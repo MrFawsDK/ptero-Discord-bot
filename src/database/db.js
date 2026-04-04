@@ -27,6 +27,11 @@ db.exec(`
     last_active_at    INTEGER
   );
 
+  CREATE TABLE IF NOT EXISTS operation_locks (
+    lock_key    TEXT PRIMARY KEY,
+    acquired_at INTEGER NOT NULL DEFAULT (unixepoch())
+  );
+
   CREATE INDEX IF NOT EXISTS idx_servers_discord ON servers (discord_id);
 `);
 
@@ -58,6 +63,28 @@ db.exec(`
   }
 })();
 
+(function enforceSingleServerPerUser() {
+  const duplicates = db.prepare(`
+    SELECT discord_id, COUNT(*) AS count
+    FROM servers
+    GROUP BY discord_id
+    HAVING COUNT(*) > 1
+    LIMIT 1
+  `).get();
+
+  if (duplicates) {
+    throw new Error(
+      `Database contains multiple servers for Discord user ${duplicates.discord_id}. ` +
+      'Resolve duplicate rows before starting the bot so the unique index can be enforced.',
+    );
+  }
+
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_servers_discord_unique
+    ON servers (discord_id);
+  `);
+})();
+
 const stmts = {
   getUser:            db.prepare('SELECT * FROM users   WHERE discord_id = ?'),
   insertUser:         db.prepare('INSERT INTO users   (discord_id, ptero_user_id) VALUES (?, ?)'),
@@ -68,6 +95,8 @@ const stmts = {
   touchServer:        db.prepare('UPDATE servers SET last_active_at = unixepoch() WHERE ptero_server_uuid = ?'),
   countUsers:         db.prepare('SELECT COUNT(*) AS n FROM users'),
   countServers:       db.prepare('SELECT COUNT(*) AS n FROM servers'),
+  acquireLock:        db.prepare('INSERT INTO operation_locks (lock_key) VALUES (?)'),
+  releaseLock:        db.prepare('DELETE FROM operation_locks WHERE lock_key = ?'),
 };
 
 module.exports = {
@@ -93,6 +122,22 @@ module.exports = {
 
   createServer(discordId, pteroServerId, pteroServerUuid) {
     stmts.insertServer.run(discordId, pteroServerId, pteroServerUuid);
+  },
+
+  acquireLock(lockKey) {
+    try {
+      stmts.acquireLock.run(lockKey);
+      return true;
+    } catch (err) {
+      if (err.code === 'SQLITE_CONSTRAINT_PRIMARYKEY' || err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+        return false;
+      }
+      throw err;
+    }
+  },
+
+  releaseLock(lockKey) {
+    stmts.releaseLock.run(lockKey);
   },
 
   touchServer(uuid) {

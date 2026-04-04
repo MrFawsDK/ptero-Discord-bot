@@ -1,9 +1,18 @@
 'use strict';
 
 const { SlashCommandBuilder, EmbedBuilder, MessageFlags } = require('discord.js');
-const db    = require('../../database/db');
-const ptero = require('../../pterodactyl/api');
-const { log } = require('../../utils/logger');
+
+function getDb() {
+  return require('../../database/db');
+}
+
+function getPtero() {
+  return require('../../pterodactyl/api');
+}
+
+function getLog() {
+  return require('../../utils/logger').log;
+}
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -13,13 +22,27 @@ module.exports = {
   async execute(interaction) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
+    const db = getDb();
+    const ptero = getPtero();
+    const log = getLog();
     const discordId = interaction.user.id;
+    const lockKey = `register:${discordId}`;
 
     if (db.getUser(discordId)) {
       return interaction.editReply({ content: 'You are already registered. Use `/create` to deploy your server.' });
     }
 
+    if (!db.acquireLock(lockKey)) {
+      return interaction.editReply({
+        content: 'A registration is already in progress for your account. Please wait a moment and try again.',
+      });
+    }
+
     try {
+      if (db.getUser(discordId)) {
+        return interaction.editReply({ content: 'You are already registered. Use `/create` to deploy your server.' });
+      }
+
       let pteroUser;
       let plainPassword = null;
 
@@ -94,6 +117,8 @@ module.exports = {
       return interaction.editReply({
         content: 'Registration failed. Please try again later or contact an administrator.',
       });
+    } finally {
+      db.releaseLock(lockKey);
     }
   },
 };

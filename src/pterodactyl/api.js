@@ -2,6 +2,7 @@
 
 const axios  = require('axios');
 const crypto = require('crypto');
+const { parseEggEnvironment } = require('../config');
 
 function buildClient() {
   return axios.create({
@@ -86,6 +87,10 @@ async function createServer({ name, userId }) {
     skip_scripts:        false,
   });
   return res.data.attributes;
+}
+
+async function deleteServer(serverId) {
+  await buildClient().delete(`/servers/${serverId}`);
 }
 
 function buildClientApi() {
