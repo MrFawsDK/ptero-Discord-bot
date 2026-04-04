@@ -69,7 +69,7 @@ async function createServer({ name, userId }) {
     egg:          parseInt(process.env.PTERO_EGG_ID, 10),
     docker_image: process.env.PTERO_DOCKER_IMAGE,
     startup:      process.env.PTERO_STARTUP,
-    environment:  parseEggEnvironment(),
+    environment:  parseEggEnvironment(process.env.PTERO_EGG_ENVIRONMENT),
     limits: {
       memory: parseInt(process.env.SERVER_RAM_MB, 10) || 256,
       swap:   0,
