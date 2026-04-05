@@ -2,14 +2,21 @@
   "name": "ptero-discord-bot",
   "version": "1.0.0",
   "description": "Discord bot with Pterodactyl panel integration — 1 free Node.js server per user",
-  "main": "src/index.js",
+  "module": "src/index.ts",
+  "type": "module",
+  "private": true,
   "engines": {
     "node": ">=18.0.0"
   },
   "scripts": {
-    "start": "node src/index.js",
-    "deploy:commands": "node deploy-commands.js",
-    "test": "node --test"
+    "dev": "bun --watch --env-file=.env src/index.ts",
+    "start": "bun --env-file=.env src/index.ts",
+    "deploy:commands": "bun --env-file=.env src/scripts/deploy-commands.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "check": "bun run typecheck && bun test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "dependencies": {
     "axios": "^1.7.2",
@@ -17,5 +24,12 @@
     "discord.js": "^14.15.3",
     "dotenv": "^16.4.5",
     "express": "^4.19.2"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^25.5.2",
+    "prettier": "^3.8.1",
+    "typescript": "^6.0.2"
   }
 }

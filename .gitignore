@@ -1,5 +1,6 @@
 # Dependencies
 node_modules/
+coverage/
 
 # Environment — never commit real credentials
 .env
@@ -10,3 +11,6 @@ data/
 # Logs
 *.log
 npm-debug.log*
+
+# Bun / build artifacts
+.turbo/
