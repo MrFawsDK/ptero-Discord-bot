@@ -1,75 +1,78 @@
-# ptero Discord bot
+# ptero-discord-bot
 
-A Discord bot that lets users create and manage free Node.js servers on a Pterodactyl panel. Users register an account, deploy a server, and control it (start/stop/restart) directly from Discord.
+Discord bot for managing free Node.js servers on a Pterodactyl panel.
 
-## Features
+## Stack
 
-- `/register` — creates a Pterodactyl account and sends credentials via DM
-- `/create` — deploys a Node.js server on the configured node
-- `/servers` — lists your servers with Start / Stop / Restart buttons
-- `/status` — shows live server status
-- `/suspend` — (admin) suspend a user's servers
-- `/unsuspend` — (admin) unsuspend a user's servers
-- Full Discord log channel for every action and command
+- Bun for package management, scripts, and tests
+- TypeScript only, no JavaScript source
+- Discord.js for slash commands and interactions
+- Better SQLite3 for local persistence
+- Express health endpoint for runtime checks
 
-## Requirements
+## Scripts
 
-- Node.js 18+
-- A Pterodactyl panel with at least one node and free allocations
-- A Discord application with a bot token
+```bash
+bun run dev
+bun run start
+bun run deploy:commands
+bun run typecheck
+bun run test
+bun run check
+bun run format
+```
 
 ## Setup
 
-1. **Clone and install**
-   ```
-   git clone https://github.com/MrFawsDK/ptero-Discord-bot.git
-   cd ptero-discord-bot
-   npm install
-   ```
+1. Install dependencies:
 
-2. **Configure**
-   ```
-   cp .env.example .env
-   ```
-   Fill in `.env`:
-   | Variable | Where to find it |
-   |---|---|
-   | `DISCORD_TOKEN` | Discord Developer Portal → Bot → Token |
-   | `DISCORD_CLIENT_ID` | Developer Portal → OAuth2 → Client ID |
-   | `DISCORD_GUILD_ID` | Right-click your server in Discord → Copy Server ID |
-   | `LOG_CHANNEL_ID` | Right-click the log channel → Copy Channel ID |
-   | `ADMIN_ROLE_ID` | Server Settings → Roles → right-click role → Copy Role ID |
-   | `PTERODACTYL_URL` | Your panel base URL (no trailing slash) |
-   | `PTERODACTYL_API_KEY` | Panel → Admin → Application API → New key (`ptla_…`) |
-   | `PTERODACTYL_CLIENT_API_KEY` | Panel → Account → API Credentials → New key (`ptlc_…`) must be an admin account |
-   | `PTERO_EGG_ID` | Panel → Admin → Nests → click your egg → ID in URL |
-   | `PTERO_NODE_ID` | Panel → Admin → Nodes → click node → ID in URL |
-   | `PTERO_DOCKER_IMAGE` | Must match your egg's Docker image |
-   | `PTERO_STARTUP` | Startup command for the egg |
-   | `PTERO_EGG_ENVIRONMENT` | Compact JSON of egg environment variables |
-   | `SERVER_RAM_MB` | RAM limit per user server in MB |
+```bash
+bun install
+```
 
-3. **Register slash commands**
-   ```
-   npm run deploy:commands
-   ```
+2. Copy environment variables:
 
-4. **Start**
-   ```
-   npm start
-   ```
+```bash
+cp .env.example .env
+```
 
-## Pterodactyl setup notes
+3. Fill in the Discord and Pterodactyl values in `.env`.
 
-- The Application API key needs full read/write permissions.
-- The Client API key must belong to an admin account (used for power actions and resource stats).
-- Make sure the node has enough free allocations — one is consumed per `/create`.
+4. Register slash commands:
 
+```bash
+bun run deploy:commands
+```
 
-## Support
+5. Start the bot:
 
-This is not an official Discord bot.
+```bash
+bun run dev
+```
 
-All support and questions are handled through the FawsDevelopment Discord:
+## Project structure
 
-https://discord.gg/sWHGnWpa2k
+```text
+src/
+  bot/          Discord client, commands, events, views
+  config/       Environment parsing and runtime config
+  database/     SQLite repository
+  domain/       Shared types and app errors
+  http/         Health server
+  pterodactyl/  Panel client
+  scripts/      One-off scripts such as slash command deployment
+  services/     Bot business logic
+  utils/        Logging and background jobs
+test/           Bun test suite
+```
+
+## Team consistency
+
+The repo includes:
+
+- Prettier config
+- VS Code workspace recommendations/settings
+- `.editorconfig`
+- strict TypeScript config
+
+Run `bun run format` before committing if you have touched multiple files.
