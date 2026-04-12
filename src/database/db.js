@@ -89,12 +89,15 @@ const stmts = {
   getUser:            db.prepare('SELECT * FROM users   WHERE discord_id = ?'),
   insertUser:         db.prepare('INSERT INTO users   (discord_id, ptero_user_id) VALUES (?, ?)'),
   getServers:         db.prepare('SELECT * FROM servers WHERE discord_id = ? ORDER BY created_at ASC'),
+  getAllUsers:        db.prepare('SELECT * FROM users ORDER BY registered_at ASC'),
   getAllServers:      db.prepare('SELECT * FROM servers ORDER BY created_at ASC'),
+  deleteUser:         db.prepare('DELETE FROM users WHERE discord_id = ?'),
   getServerByUuid:    db.prepare('SELECT * FROM servers WHERE ptero_server_uuid = ?'),
   insertServer:       db.prepare('INSERT INTO servers (discord_id, ptero_server_id, ptero_server_uuid) VALUES (?, ?, ?)'),
   touchServer:        db.prepare('UPDATE servers SET last_active_at = unixepoch() WHERE ptero_server_uuid = ?'),
   countUsers:         db.prepare('SELECT COUNT(*) AS n FROM users'),
   countServers:       db.prepare('SELECT COUNT(*) AS n FROM servers'),
+  deleteServer:       db.prepare('DELETE FROM servers WHERE ptero_server_id = ?'),
   acquireLock:        db.prepare('INSERT INTO operation_locks (lock_key) VALUES (?)'),
   releaseLock:        db.prepare('DELETE FROM operation_locks WHERE lock_key = ?'),
 };
@@ -112,8 +115,16 @@ module.exports = {
     return stmts.getServers.all(discordId);
   },
 
+  getAllUsers() {
+    return stmts.getAllUsers.all();
+  },
+
   getAllServers() {
     return stmts.getAllServers.all();
+  },
+
+  deleteUser(discordId) {
+    stmts.deleteUser.run(discordId);
   },
 
   getServerByUuid(uuid) {
@@ -150,5 +161,9 @@ module.exports = {
 
   countServers() {
     return stmts.countServers.get().n;
+  },
+
+  deleteServer(pteroServerId) {
+    stmts.deleteServer.run(pteroServerId);
   },
 };

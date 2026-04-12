@@ -89,8 +89,21 @@ async function createServer({ name, userId }) {
   return res.data.attributes;
 }
 
+async function deleteUser(pteroUserId) {
+  await buildClient().delete(`/users/${pteroUserId}`);
+}
+
 async function deleteServer(serverId) {
-  await buildClient().delete(`/servers/${serverId}`);
+  try {
+    await buildClient().delete(`/servers/${serverId}`);
+  } catch (err) {
+    // If normal delete fails (e.g. server stuck in installing/transferring state), force-delete
+    if (err?.response?.status === 409 || err?.response?.status === 500) {
+      await buildClient().delete(`/servers/${serverId}/force`);
+    } else {
+      throw err;
+    }
+  }
 }
 
 function buildClientApi() {
@@ -133,4 +146,4 @@ function generatePassword() {
   return crypto.randomBytes(24).toString('base64url');
 }
 
-module.exports = { getUserByExternalId, createUser, getServer, getUserServers, createServer, deleteServer, suspendServer, unsuspendServer, getServerResources, getFreeAllocation, powerAction };
+module.exports = { getUserByExternalId, createUser, deleteUser, getServer, getUserServers, createServer, deleteServer, suspendServer, unsuspendServer, getServerResources, getFreeAllocation, powerAction };
